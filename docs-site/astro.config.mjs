@@ -5,6 +5,7 @@ import starlightLinksValidator from 'starlight-links-validator';
 export default defineConfig({
   site: 'https://jefo.github.io',
   base: '/booking-domain',
+  outDir: '../docs',
   trailingSlash: 'always',
   integrations: [
     starlight({
