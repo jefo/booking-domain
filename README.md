@@ -1,174 +1,235 @@
-# Booking Domain
+# booking — SDK записи на услуги
 
-**Небольшое DDD-ядро бронирования: слоты, заявки, отмена и защита от двойного бронирования.**
+[Документация](https://jefo.github.io/booking-domain/) · [AGENTS.md](./AGENTS.md) · [npm](https://www.npmjs.com/package/booking-domain)
 
-[![Bun](https://img.shields.io/badge/Bun-1.2%2B-000000?logo=bun&logoColor=white)](#запуск)
-[![TypeScript](https://img.shields.io/badge/TypeScript-5.x-3178C6?logo=typescript&logoColor=white)](#api)
-[![Tests](https://img.shields.io/badge/tests-8%20passing-brightgreen)](#тесты)
-[![License](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+**Статус: зелёная фаза.** Домен и memory-адаптер покрыты тестами.
+Postgres-адаптер написан и снабжён миграцией, но не проверен на живой БД.
 
-**[Открыть case study →](https://jefo.github.io/booking-domain/)**
-
-<img src="docs/screens/booking-domain/01.png" alt="Вывод тестов Booking Domain" width="720" />
+Спека — это `README.md` + `tests/`. Если реализация требует изменить API ниже — гипотеза DX не прошла.
 
 ---
 
-## Что это
-
-Модуль, который я вынес из бота записи на услуги. Задача была простой: не дать двум клиентам занять одно и то же время и не размазать правило «слот занят» по обработчикам Telegram.
-
-Внутри — доменная модель на TypeScript: `DailySchedule` как агрегат, `Appointment` как сущность, `TimeSlot` как value object. Снаружи — use cases и порты, которые можно подключить к Postgres, Redis или in-memory хранилищу.
-
-Это не фреймворк и не SaaS. Это компактный пример того, как выглядит бронирование, если правила живут в домене, а не в контроллерах.
-
----
-
-## Модель
-
-```mermaid
-classDiagram
-    class DailySchedule {
-      +id: string
-      +appointments: Appointment[]
-      +book(clientId, timeSlot)
-      +cancel(appointmentId)
-    }
-    class Appointment {
-      +id: string
-      +clientId: string
-      +timeSlot: TimeSlot
-      +status: confirmed | cancelled
-    }
-    class TimeSlot {
-      +start: Date
-      +end: Date
-      +overlaps(other)
-    }
-    DailySchedule "1" o-- "*" Appointment
-    Appointment "1" *-- "1" TimeSlot
-```
-
-Ключевое правило: пересечение подтверждённых заявок запрещено. Проверка живёт в агрегате и в инварианте, поэтому её нельзя забыть в новом use case.
-
----
-
-## API
-
-### Записать клиента
-
-```ts
-import { scheduleAppointmentUseCase } from "./src/application/schedule-appointment.use-case";
-
-const result = await scheduleAppointmentUseCase({
-  clientId: "uuid",
-  startTime: new Date("2026-11-20T10:00:00"),
-  durationInMinutes: 60,
-});
-
-// { appointmentId, clientId, startTime }
-```
-
-Если слот пересекается с существующей заявкой — `Time slot is not available`.
-
-### Свободные слоты
-
-```ts
-import { getAvailableTimeSlotsUseCase } from "./src/application/get-available-time-slots.use-case";
-
-const slots = await getAvailableTimeSlotsUseCase({
-  startDate: new Date("2026-11-20T00:00:00"),
-  endDate: new Date("2026-11-20T23:59:59"),
-});
-```
-
-Use case отдаёт часовые окна с 9:00 до 17:00, свободные от подтверждённых заявок. Рабочие часы — константа в use case; для реального проекта это параметр ресурса.
-
-### Отменить заявку
-
-```ts
-import { cancelAppointmentUseCase } from "./src/application/cancel-appointment.use-case";
-
-await cancelAppointmentUseCase({ appointmentId: "uuid" });
-// { appointmentId, status: "cancelled" }
-```
-
----
-
-## Запуск
+## Установка
 
 ```bash
-bun install
-bun test
-bun run demo
+bun add booking-domain
+# или: npm install booking-domain
 ```
 
-`demo` создаёт расписание на завтра, бронирует 10:00, показывает, что слотов стало на один меньше, отменяет заявку и возвращает слот.
+## Целевой API
+
+```ts
+import { createBooking, memory } from "./src";
+
+const booking = createBooking({
+  appointmentBook: memory(),
+  timezone: "Europe/Moscow",
+  resources: [{
+    id: "master-1",
+    hours: { mon: [["09:00", "17:00"]], sat: [["10:00", "14:00"]] },
+    breaks: [["13:00", "14:00"]],
+  }],
+});
+
+const slots = await booking.availability({
+  resourceId: "master-1",
+  durationMinutes: 60,
+  from: new Date("2026-11-30T00:00:00+03:00"),
+  to: new Date("2026-12-01T00:00:00+03:00"),
+});
+
+const appointment = await booking.book({
+  resourceId: "master-1",
+  clientId: "client-1",
+  start: slots[0].start,
+  durationMinutes: 60,
+  requestId: "tg:12345:msg:678",
+});
+```
+
+Три вызова. Ни одного обязательного параметра, которого нет в примере.
+
+---
+
+## Что гарантируется
+
+| Гарантия | Что значит | Где проверяется |
+|---|---|---|
+| No double booking | Две конкурентные команды на один интервал одного ресурса — ровно одна проходит | `tests/transactional/concurrency.spec.ts` |
+| Повтор заявки | Тот же `requestId` не создаёт вторую запись | `tests/transactional/requests.spec.ts` |
+| Temporal correctness | Таймзоны и переходы на летнее время не создают несуществующих и не теряют существующие слоты | `tests/domain/timezone.spec.ts` |
+| Domain/DB parity | Правило в домене и constraint в БД дают одинаковый вердикт на любых интервалах | `tests/infrastructure/parity.spec.ts` |
+| Resource isolation | Занятость одного ресурса не влияет на другой | `tests/transactional/concurrency.spec.ts` |
+
+`requestId` **обязателен**. Это не опция: без него двойной тап в Telegram создаёт две записи.
+
+## Чего здесь нет (сознательно)
+
+- ресторанных посадок (вместимость, оборот столов — другая задача);
+- отелей и продажи по ночам/тарифам;
+- встреч 1:1 по ссылке доступности;
+- групповых классов и мест;
+- платежей, уведомлений, авторизации, UI.
+
+Это не «пока не сделано», это **не наша предметная область**. Если нужно — берите другой инструмент.
+
+---
+
+## Контракты, которые легко нарушить
+
+**Интервалы полуоткрытые:** `[start, end)`. Занято `[09:00, 10:00)` — значит `10:00` свободно.
+Сравнение — только `start < other.end && end > other.start`.
+
+**Буфер расширяет занятость наружу:** запись `[10:00, 11:00)` при `bufferBefore=15, bufferAfter=15`
+занимает `[09:45, 11:15)`.
+
+**В домене хранится Instant, не локальное время.** `Appointment.start` — момент времени.
+Недельные часы и перерывы трактуются в таймзоне ресурса. Поэтому переход на летнее время
+не ломает уже созданные записи.
+
+**Сетка стартов:** `stepMinutes` (по умолчанию 15) — шаг, с которым предлагаются начала.
+Слот попадает в ответ, только если `start + durationMinutes` целиком помещается в свободное окно.
+
+**`requestId` уникален в пределах ресурса** — `(resourceId, requestId)`.
+Повтор с тем же ключом возвращает ту же запись. Тот же ключ с другим `clientId` —
+ошибка `REQUEST_ALREADY_USED`, а не тихая подмена записи.
+
+**Время берётся из `config.clock`** (по умолчанию `() => new Date()`). Без этого
+политики `minNotice` / `maxAdvance` нельзя проверить детерминированно, а значит
+и нельзя гарантировать.
+
+---
+
+## Граница надёжности
+
+Всё, что касается гонок, заканчивается на одном порте — `place` в
+`application/appointment-book.feature.ts`:
+
+```ts
+place: port<(input: { appointment: AppointmentState }) => Placement>();
+
+type Placement =
+  | { status: "placed"; appointment }         // запись размещена
+  | { status: "already-placed"; appointment } // заявка уже исполнена
+  | { status: "slot-taken" }                  // время занято
+  | { status: "request-used" };               // заявка другого клиента
+```
+
+Домен считает доступность и формирует команду. `place` — единственная точка
+атомарности. In-memory адаптер защищает только **один процесс**; это не
+production-гарантия. Production-гарантия — `postgres()`, где пересечение
+запрещено constraint'ом:
+
+```sql
+EXCLUDE USING gist (
+  resource_id WITH =,
+  tstzrange(starts_at, ends_at, '[)') WITH &&
+) WHERE (status = 'confirmed')
+```
+
+Миграции **не применяются автоматически** при создании клиента. Они лежат в
+`migrations/0001_init.sql` и накатываются явно.
 
 ---
 
 ## Структура
 
-```text
+```
 src/
-├── domain/
-│   ├── daily-schedule.aggregate.ts   # инварианты и действия
-│   ├── appointment.entity.ts
-│   ├── time-slot.vo.ts
-│   └── date-key.ts
-├── application/
-│   ├── ports.ts                      # порты хранилища
-│   ├── schedule-appointment.use-case.ts
-│   ├── cancel-appointment.use-case.ts
-│   └── get-available-time-slots.use-case.ts
+├── domain/                  ядро БЛ
+│   ├── appointment.aggregate.ts  агрегат (sotajs): инварианты, actions
+│   ├── time-slot.ts         VO (sotajs)
+│   ├── working-calendar.ts  окна работы, переход через полночь
+│   ├── timezone.ts          локальное время ↔ Instant, DST
+│   ├── policy.ts            min notice, горизонт, буферы
+│   └── availability.ts      доменный сервис расчёта слотов
+├── application/             оркестрация и контракты
+│   ├── booking.feature.ts   defineFeature: порты бронирования
+│   ├── persistence.feature.ts  defineFeature: порты хранилища
+│   ├── dto.ts               DTO и типы команд
+│   ├── booking.contract.ts  BookingConfig + Booking
+│   ├── *.command.ts         команды (book, cancel)
+│   └── *.query.ts           запросы (availability)
 ├── infrastructure/
-│   └── in-memory.adapters.ts         # адаптеры для тестов и демо
-└── composition.ts                    # связывание портов и адаптеров
+│   ├── adapters/booking.adapter.ts  реализует BookingFeature
+│   ├── memory.appointment-book.ts   реализует AppointmentBook
+│   └── postgres.appointment-book.ts
+├── composition.ts           defineCore + bind на каждый инстанс
+├── facade/                  computeAvailability, перевод в публичный DTO
+├── contract/errors.ts       публичный каталог ошибок
+└── shared/interval.ts       Interval, overlaps
 ```
 
+### Как устроено по SotaJS
+
+- **Фича** — `defineFeature` в `application/booking.feature.ts`: единый
+  контракт приложения и инфраструктуры.
+- **Use case** получает зависимости через `BookingFeature.use()`, а не
+  аргументами.
+- **Порты** — функциональные контракты `port<...>()` в
+  `application/*.feature.ts`. Это не интерфейсы: их связывает композиция.
+- **Композиция** — `defineCore({ booking: ports })` и `core.bind(...)`.
+- **Один инстанс на процесс** — SotaJS использует один DI-store на процесс.
+  `defineFeature` возвращает сам объект портов, `createBooking()` привязывает
+  адаптер, `dispose()` освобождает порты. Повторный `createBooking()`
+  перепривязывает порты.
+- **Домен** — агрегат `Appointment`; команда восстанавливает его из DTO
+  (`Appointment.create(dto)`), а адаптер работает с DTO.
+
+### Две формы одного понятия
+
+| Форма | Тип | Где | Особенность |
+| --- | --- | --- | --- |
+| Публичный DTO | `Appointment` | `application/dto.ts` | без `requestId` |
+| Домен | `AppointmentState` | `domain/appointment.aggregate.ts` | инварианты, zod; язык портов |
+
+Порт `place` говорит на языке домена: принимает и возвращает
+`AppointmentState`. Публичный DTO формируется в `facade/`.
+
+Правила для агента-интегратора — `AGENTS.md`. Проверка интеграции —
+`bun run check:integration`.
+
+## Известные ограничения
+
+- Буферы проверяются в приложении; constraint в БД покрывает только «сырые»
+  интервалы. Гонка ровно на границе буфера теоретически возможна.
+- `resources` живут в конфиге, а не в хранилище: добавить мастера без
+  редеплоя нельзя.
+- Окна отмены в API нет.
+
 ---
 
-## Тесты
+## Проверено на живой БД
 
-8 тестов: создание клиента, валидация email, успешная запись, отказ при точном и частичном пересечении, полный жизненный цикл «свободно → занято → отменено → снова свободно», отмена несуществующей заявки.
+- 20 параллельных `place` на один интервал → 1 `placed`, 19 `slot-taken`.
+- **10 отдельных процессов** → 1 `placed`, 9 `slot-taken`, в таблице одна строка.
+- Property-тест: 100 случайных интервалов, вердикт домена совпадает с constraint в БД.
 
-```text
-8 pass
-0 fail
-26 expect() calls
+## Запуск
+
+```bash
+bun install
+
+# без БД (memory)
+bun test ./tests
+
+# с Postgres
+docker compose up -d --wait     # или: bun run db:up
+bun run test:pg
+
+# демо
+bun run examples/basic.ts
 ```
 
----
+Если docker/podman недоступны — тот же Postgres 17 поднимается локально:
 
-## Зависимости
+```bash
+./scripts/db-local.sh
+DATABASE_URL=postgres://booking@127.0.0.1:55432/booking bun test ./tests
+```
 
-- `@maxdev1/sotajs` — небольшая обвязка для сущностей, value objects, агрегатов и DI-портов.
-- `zod` — схемы и валидация входа.
+Схема накатывается из `migrations/0001_init.sql`: в compose — через
+`/docker-entrypoint-initdb.d`, локально — скриптом. Автоматически при
+создании клиента миграции не применяются.
 
-Домен не знает про Telegram, HTTP и базу. Это позволяет использовать его и в боте, и в API, и в админке.
-
----
-
-## Ограничения
-
-- Рабочие часы (9–17) и часовые слоты захардкожены.
-- Нет часовых поясов: используется локальное время процесса.
-- Нет ресурсов (мастеров, переговорок) — расписание одно на день.
-- Нет переноса заявки (reschedule) и повторяющихся слотов.
-- Нет блокировок на уровне БД: Race condition между двумя процессами не решён, только внутри агрегата.
-- In-memory адаптеры не подходят для production.
-
----
-
-## Что бы добавил дальше
-
-- `Resource` и политики бронирования (часы / дни).
-- Часовые пояса и хранение в UTC.
-- Транзакции и уникальные индексы в Postgres.
-- Перенос заявки.
-- Очередь уведомлений (подтверждение, напоминание, отмена).
-
----
-
-## Лицензия
-
-MIT.
+`legacy/` — исходное DDD-ядро, из которого проект вырос. Оставлено для истории, в сборку не входит.

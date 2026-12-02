@@ -1,0 +1,49 @@
+@font-face {
+  font-family: 'Golos';
+  src: url('../assets/fonts/golos-text-cyrillic-wght-normal.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Unbounded';
+  src: url('../assets/fonts/unbounded-cyrillic-wght-normal.woff2') format('woff2');
+  font-weight: 200 900;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'JetBrains Mono';
+  src: url('../assets/fonts/jetbrains-mono-cyrillic-wght-normal.woff2') format('woff2');
+  font-weight: 100 800;
+  font-display: swap;
+}
+
+:root {
+  --sl-font: 'Golos', system-ui, sans-serif;
+  --sl-font-mono: 'JetBrains Mono', ui-monospace, monospace;
+  --sl-content-width: 52rem;
+  --sl-color-accent-low: #e9e5ff;
+  --sl-color-accent: #5b4bdb;
+  --sl-color-accent-high: #3f33a8;
+  --sl-color-bg: #faf9f5;
+  --sl-color-bg-nav: #f2efe7;
+  --sl-color-bg-sidebar: #f2efe7;
+  --sl-color-text: #15161c;
+}
+
+:root[data-theme='dark'] {
+  --sl-color-accent-low: #2a2560;
+  --sl-color-accent: #a79bff;
+  --sl-color-accent-high: #cdc5ff;
+  --sl-color-bg: #15161c;
+  --sl-color-bg-nav: #1b1c24;
+  --sl-color-bg-sidebar: #1b1c24;
+  --sl-color-text: #e9e6dd;
+}
+
+h1,
+h2,
+h3,
+.site-title {
+  font-family: 'Unbounded', 'Golos', sans-serif;
+  letter-spacing: -0.01em;
+}

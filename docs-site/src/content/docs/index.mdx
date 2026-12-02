@@ -1,0 +1,48 @@
+---
+title: Booking SDK
+description: SDK записи на услуги — доступность, бронирование, отмена и гарантии против двойных записей.
+template: splash
+hero:
+  title: Booking SDK
+  tagline: Запись на услуги в три вызова. Без двойных бронирований и без своей логики пересечений.
+  actions:
+    - text: Быстрый старт
+      link: getting-started/
+      icon: right-arrow
+    - text: GitHub
+      link: https://github.com/jefo/booking-domain
+      icon: external
+      variant: minimal
+---
+
+import { Card, CardGrid } from '@astrojs/starlight/components';
+
+<CardGrid>
+  <Card title="Три вызова" icon="rocket">
+    `availability` → `book` → `cancel`. Всё остальное — конфигурация ресурсов и правил.
+  </Card>
+  <Card title="Без двойных записей" icon="approve-check">
+    Гонки закрыты constraint'ом Postgres, а не проверкой в памяти. Проверено между процессами.
+  </Card>
+  <Card title="Повтор заявки" icon="setting">
+    `requestId` превращает двойной тап в Telegram в одну запись.
+  </Card>
+  <Card title="Время и DST" icon="open-book">
+    Instant в модели, зона ресурса в правилах. Переходы на летнее время покрыты тестами.
+  </Card>
+</CardGrid>
+
+## Почему это нужно
+
+Обычный бот записи быстро обрастает проверками: свободно ли время, не занял ли кто-то
+слот между показом и подтверждением, что делать с повторным нажатием. Эти правила
+расползаются по обработчикам и всё равно оставляют гонки.
+
+SDK забирает эту часть себе: домен считает доступность, а книга записей атомарно
+размещает запись. Приложение занимается экранами и уведомлениями.
+
+## С чего начать
+
+- [Быстрый старт](getting-started/) — первая запись за пять минут.
+- [Книга записей](concepts/appointment-book/) — где живёт гарантия.
+- [Архитектура](architecture/) — слои, порты и SotaJS.

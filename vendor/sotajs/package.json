@@ -1,0 +1,77 @@
+{
+  "name": "@sotajs/core",
+  "version": "0.5.0",
+  "description": "A TypeScript framework for building applications using Hexagonal Architecture and Domain-Driven Design principles",
+  "keywords": [
+    "ddd",
+    "domain-driven-design",
+    "hexagonal-architecture",
+    "clean-architecture",
+    "typescript",
+    "framework",
+    "dependency-injection",
+    "ports-and-adapters"
+  ],
+  "homepage": "https://github.com/jefo/sotajs",
+  "bugs": {
+    "url": "https://github.com/jefo/sotajs/issues"
+  },
+  "license": "MIT",
+  "author": "Max Dev <maxdev1@example.com>",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/jefo/sotajs.git"
+  },
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "require": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist/",
+    "README.md",
+    "LICENSE",
+    "docs/README.md",
+    "docs/entry.md",
+    "docs/cqrs-integration.md",
+    "docs/fixture-driven-development.md",
+    "docs/guides/",
+    "docs/adr/",
+    "examples/booking/",
+    "examples/booking-http/",
+    "examples/booking-cli/",
+    "examples/booking-telegram/"
+  ],
+  "scripts": {
+    "clean": "rm -rf dist",
+    "build": "bun run clean && tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.types.json",
+    "test": "bun run typecheck && bun test lib examples/booking examples/booking-http examples/booking-cli examples/booking-telegram examples/pizza-shop examples/tg-paywall",
+    "test:core": "bun test lib",
+    "test:all": "bun test",
+    "prepublishOnly": "npm run build"
+  },
+  "devDependencies": {
+    "@hono/node-server": "^2.1.11",
+    "@hono/zod-validator": "^0.9.1",
+    "@ngrok/ngrok": "^1.7.0",
+    "@types/bun": "latest",
+    "arktype": "^2.2.1",
+    "grammy": "^1.41.1",
+    "hono": "^4.13.23",
+    "js-yaml": "^4.1.1",
+    "pg": "^8.20.0",
+    "typescript": "^5.0.0",
+    "zod": "^4.1.9"
+  },
+  "peerDependencies": {
+    "typescript": "^5.0.0"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}

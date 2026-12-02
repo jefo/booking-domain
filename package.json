@@ -1,25 +1,85 @@
 {
   "name": "booking-domain",
-  "version": "0.1.0",
-  "description": "Небольшое DDD-ядро бронирования: слоты, заявки, отмена, защита от двойного бронирования",
+  "version": "0.3.0",
+  "description": "SDK записи на услуги: доступность, бронирование, отмена. Защита от двойного бронирования и гонок.",
+  "keywords": [
+    "booking",
+    "appointments",
+    "scheduling",
+    "availability",
+    "reservation",
+    "postgresql",
+    "double-booking",
+    "idempotency",
+    "ddd",
+    "typescript"
+  ],
+  "license": "MIT",
+  "author": "Eugene Kaizin",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/jefo/booking-domain.git"
+  },
+  "homepage": "https://jefo.github.io/booking-domain/",
+  "bugs": {
+    "url": "https://github.com/jefo/booking-domain/issues"
+  },
   "type": "module",
+  "sideEffects": false,
   "private": false,
-  "module": "src/index.ts",
-  "types": "src/index.ts",
+  "main": "./dist/index.js",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
   "exports": {
-    ".": "./src/index.ts"
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./memory": {
+      "types": "./dist/memory.d.ts",
+      "import": "./dist/memory.js"
+    },
+    "./postgres": {
+      "types": "./dist/postgres.d.ts",
+      "import": "./dist/postgres.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "migrations",
+    "README.md",
+    "AGENTS.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=20",
+    "bun": ">=1.2"
+  },
+  "publishConfig": {
+    "access": "public"
   },
   "scripts": {
-    "test": "bun test",
+    "test": "bun test ./tests",
+    "test:pg": "DATABASE_URL=${DATABASE_URL:-postgres://booking:booking@localhost:5432/booking} bun test ./tests/infrastructure",
+    "check:integration": "bun run scripts/check-integration.ts",
     "typecheck": "tsc --noEmit",
-    "demo": "bun run example.ts",
-    "build": "tsc -p tsconfig.build.json"
+    "build": "bun run build:js && bun run build:types",
+    "build:js": "rm -rf dist && bun build src/index.ts src/memory.ts src/postgres.ts --outdir dist --target node --format esm --external zod",
+    "build:types": "tsc -p tsconfig.build.json --emitDeclarationOnly",
+    "docs:build": "cd docs-site && bun run build",
+    "db:up": "docker compose up -d --wait",
+    "db:down": "docker compose down",
+    "db:reset": "docker compose down -v && docker compose up -d --wait",
+    "prepublishOnly": "bun run build && bun run test",
+    "docs:dev": "cd docs-site && bun run dev",
+    "docs:preview": "cd docs-site && bun run preview"
   },
   "dependencies": {
-    "@maxdev1/sotajs": "^0.3.4",
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@sotajs/core": "file:vendor/sotajs",
     "@types/bun": "latest",
     "typescript": "^5.9.2"
   }
